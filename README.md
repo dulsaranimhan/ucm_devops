@@ -45,3 +45,4 @@ If a service does not start, check that `.env` exists and contains both required
 
 Never commit `.env`, database backups, or generated files. Keep `.env.example` as the safe template.
 Jenkins auto-build test
+new
