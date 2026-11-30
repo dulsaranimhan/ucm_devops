@@ -44,3 +44,4 @@ MySQL files live in the named `mysql_data` Docker volume and survive `stop` and 
 If a service does not start, check that `.env` exists and contains both required values, then review `docker compose ps` and the service logs. The backend reports missing database or JWT settings before it starts.
 
 Never commit `.env`, database backups, or generated files. Keep `.env.example` as the safe template.
+Jenkins auto-build test
