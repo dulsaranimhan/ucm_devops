@@ -1,0 +1,110 @@
+// ucm-infra: runs Terraform for the UCM Azure VM (terraform/ folder).
+// Paste this into a Pipeline job (Definition: Pipeline script).
+// First "Build Now" only runs plan and adds the ACTION parameter.
+pipeline {
+  agent { label 'rootless-docker' }
+
+  parameters {
+    choice(name: 'ACTION', choices: ['plan', 'apply', 'destroy'],
+           description: 'plan = show changes, apply = create/update the VM, destroy = delete everything')
+  }
+
+  environment {
+    // Same Jenkins credentials as ucm-pipeline, passed to Terraform as variables
+    TF_VAR_mysql_root_password = credentials('ucm-mysql-root-password')
+    TF_VAR_jwt_secret          = credentials('ucm-jwt-secret')
+    TF_IN_AUTOMATION = 'true'
+    TF_INPUT         = 'false'
+    TF_DIR           = 'terraform'
+  }
+
+  options {
+    disableConcurrentBuilds()
+    buildDiscarder(logRotator(numToKeepStr: '10'))
+    timeout(time: 45, unit: 'MINUTES')
+  }
+
+  stages {
+    stage('Checkout') {
+      steps {
+        git branch: 'frontend', url: 'https://github.com/dulsaranimhan/ucm_devops.git'
+      }
+    }
+
+    stage('Check tools and Azure login') {
+      steps {
+        sh '''
+          whoami
+          terraform version
+          az version --output table
+          # Uses the az login session of this user on the lab PC
+          az account show --query "{subscription:name, user:user.name}" --output table
+          test -f "$HOME/.ssh/ucm_azure.pub" || { echo "Missing $HOME/.ssh/ucm_azure.pub (run ssh-keygen, see Task 7.2)"; exit 1; }
+          mkdir -p "$HOME/terraform-state"
+        '''
+      }
+    }
+
+    stage('Terraform init') {
+      steps {
+        dir(env.TF_DIR) {
+          sh 'terraform init -no-color -backend-config="path=$HOME/terraform-state/ucm-azure.tfstate"'
+        }
+      }
+    }
+
+    stage('Terraform validate') {
+      steps {
+        dir(env.TF_DIR) {
+          sh 'terraform fmt -check -no-color || true'
+          sh 'terraform validate -no-color'
+        }
+      }
+    }
+
+    stage('Terraform plan') {
+      steps {
+        dir(env.TF_DIR) {
+          script {
+            def destroyFlag = (params.ACTION == 'destroy') ? '-destroy' : ''
+            sh "terraform plan -no-color ${destroyFlag} -out=tfplan"
+          }
+        }
+      }
+    }
+
+    stage('Approval') {
+      when { expression { params.ACTION == 'apply' || params.ACTION == 'destroy' } }
+      steps {
+        input message: "Run terraform ${params.ACTION} on Azure?", ok: 'Yes, go ahead'
+      }
+    }
+
+    stage('Terraform apply') {
+      when { expression { params.ACTION == 'apply' || params.ACTION == 'destroy' } }
+      steps {
+        dir(env.TF_DIR) {
+          sh 'terraform apply -no-color tfplan'
+        }
+      }
+    }
+
+    stage('Show outputs') {
+      when { expression { params.ACTION != 'destroy' } }
+      steps {
+        dir(env.TF_DIR) {
+          sh 'terraform output -no-color || echo "No outputs yet (run ACTION=apply)"'
+          sh 'terraform state list || true'
+        }
+      }
+    }
+  }
+
+  post {
+    always {
+      dir(env.TF_DIR) {
+        sh 'rm -f tfplan'
+      }
+    }
+  }
+}

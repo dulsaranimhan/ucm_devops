@@ -1,0 +1,9 @@
+# Never commit these
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
+!terraform.tfvars.example
+tfplan
+crash.log
+.terraform.tfstate.lock.info

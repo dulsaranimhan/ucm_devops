@@ -1,0 +1,9 @@
+# Copy to terraform.tfvars and fill in. terraform.tfvars is ignored by Git.
+# Use the SAME values as the Jenkins credentials ucm-mysql-root-password and ucm-jwt-secret.
+mysql_root_password = "change-me"
+jwt_secret          = "change-me-to-a-long-random-secret"
+
+# Optional overrides
+# location            = "koreacentral"
+# vm_size             = "Standard_B1s"
+# ssh_public_key_path = "~/.ssh/ucm_azure.pub"

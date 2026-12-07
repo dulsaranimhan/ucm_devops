@@ -46,3 +46,25 @@ If a service does not start, check that `.env` exists and contains both required
 Never commit `.env`, database backups, or generated files. Keep `.env.example` as the safe template.
 Jenkins auto-build test
 new
+
+## Deploy to Azure with Terraform
+
+The `terraform/` folder creates the resource group `ucm-rg`, a virtual network and subnet, a network security group (ports 22, 3000, 5001), a static public IP and an Ubuntu 24.04 VM. On first boot, cloud-init installs Docker, adds 2 GB swap, clones this branch and runs `docker compose up -d --build`.
+
+```sh
+az login
+mkdir -p ~/terraform-state
+ssh-keygen -t rsa -b 4096 -f ~/.ssh/ucm_azure -N "" -C ucm-azure
+cd terraform
+cp terraform.tfvars.example terraform.tfvars   # add the MySQL password and JWT secret
+terraform init -backend-config="path=$HOME/terraform-state/ucm-azure.tfstate"
+terraform validate
+terraform plan
+terraform apply
+```
+
+The app is ready at the `app_url` output about 10 minutes after the apply. Run `terraform destroy` when it is no longer needed.
+
+`Jenkinsfile.infra` is the `ucm-infra` Jenkins job. It runs the same Terraform steps with an `ACTION` parameter (`plan`, `apply`, `destroy`) and asks for approval before `apply` or `destroy`. It reads the secrets from the Jenkins credentials `ucm-mysql-root-password` and `ucm-jwt-secret`.
+
+Never commit `terraform.tfvars`, `.terraform/` or `*.tfstate` files.

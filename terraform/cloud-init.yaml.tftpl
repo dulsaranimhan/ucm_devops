@@ -1,0 +1,33 @@
+#cloud-config
+# Runs once on the first boot of the VM.
+package_update: true
+packages:
+  - git
+  - curl
+  - ca-certificates
+  - docker.io
+  - docker-compose-v2
+
+write_files:
+  - path: /opt/ucm.env
+    permissions: "0600"
+    owner: root:root
+    content: |
+      MYSQL_ROOT_PASSWORD=${mysql_root_password}
+      JWT_SECRET=${jwt_secret}
+
+runcmd:
+  # 2 GB swap so the image build does not run out of memory on a small VM
+  - fallocate -l 2G /swapfile
+  - chmod 600 /swapfile
+  - mkswap /swapfile
+  - swapon /swapfile
+  - echo '/swapfile none swap sw 0 0' >> /etc/fstab
+  # Docker
+  - systemctl enable --now docker
+  - usermod -aG docker ${admin_username}
+  # Get the app and start it
+  - git clone --depth 1 --branch ${repo_branch} ${repo_url} /opt/ucm_devops
+  - mv /opt/ucm.env /opt/ucm_devops/.env
+  - cd /opt/ucm_devops && docker compose up -d --build
+  - touch /opt/ucm-ready
