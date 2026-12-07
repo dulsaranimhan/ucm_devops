@@ -11,9 +11,9 @@ variable "location" {
 }
 
 variable "vm_size" {
-  description = "VM size. Try Standard_B2ats_v2 or Standard_B2s if Standard_B1s gives SkuNotAvailable"
+  description = "VM size. Standard_B1s and Standard_B2ats_v2 give SkuNotAvailable in koreacentral on Azure for Students"
   type        = string
-  default     = "Standard_B1s"
+  default     = "Standard_B2s_v2"
 }
 
 variable "admin_username" {
