@@ -8,6 +8,7 @@ pipeline {
     JWT_SECRET          = credentials('ucm-jwt-secret')
     BACKEND_URL  = 'http://localhost:5001/health'
     FRONTEND_URL = 'http://localhost:3000'
+    DOCKERHUB_REPO = 'dulsaranimhan'
   }
 
   triggers {
@@ -65,6 +66,33 @@ pipeline {
             sleep 3
           done
         '''
+      }
+    }
+
+    // Runs after the smoke test, so only images that started and responded are pushed
+    stage('Push to Docker Hub') {
+      steps {
+        withCredentials([usernamePassword(credentialsId: 'dockerhub-creds',
+                                          usernameVariable: 'DH_USER',
+                                          passwordVariable: 'DH_PASS')]) {
+          sh '''
+            echo "$DH_PASS" | docker login -u "$DH_USER" --password-stdin
+            trap 'docker logout' EXIT
+
+            # docker compose names the built images <project>-<service>, e.g. ucm-backend
+            for service in backend frontend; do
+              local_image="${COMPOSE_PROJECT_NAME}-${service}"
+              remote_image="${DOCKERHUB_REPO}/${COMPOSE_PROJECT_NAME}-${service}"
+
+              docker image inspect "$local_image" > /dev/null
+
+              docker tag "$local_image" "$remote_image:latest"
+              docker tag "$local_image" "$remote_image:${BUILD_NUMBER}"
+              docker push "$remote_image:latest"
+              docker push "$remote_image:${BUILD_NUMBER}"
+            done
+          '''
+        }
       }
     }
   }
