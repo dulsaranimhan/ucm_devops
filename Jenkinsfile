@@ -15,6 +15,7 @@ pipeline {
   }
 
   triggers {
+    // Check GitHub for new commits every ~5 minutes
     pollSCM('H/5 * * * *')
   }
 
@@ -24,6 +25,19 @@ pipeline {
   }
 
   stages {
+    stage('Checkout') {
+      steps {
+        // Runs on the rootless agent (as user), which can reach GitHub.
+        // DisableRemotePoll = "Force polling using workspace": the 5-minute
+        // check also runs on the agent, not on the main Jenkins server.
+        checkout([$class: 'GitSCM',
+          branches: [[name: '*/frontend']],
+          userRemoteConfigs: [[url: 'https://github.com/dulsaranimhan/ucm_devops.git']],
+          extensions: [[$class: 'DisableRemotePoll']]
+        ])
+      }
+    }
+
     stage('Verify environment') {
       steps {
         sh '''
