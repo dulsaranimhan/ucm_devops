@@ -134,9 +134,13 @@ pipeline {
 
             # Same project name as the first cloud-init start, so the old containers are replaced
             # and the existing database volume is kept
+            # If a container does not become healthy, print its logs so the cause shows in Jenkins
             ssh $SSH_OPTS "$TARGET" "cd $DEPLOY_DIR && \\
               docker compose -p ucm_devops pull && \\
-              docker compose -p ucm_devops up -d --remove-orphans && \\
+              { docker compose -p ucm_devops up -d --remove-orphans || \\
+                { docker compose -p ucm_devops ps -a; \\
+                  docker compose -p ucm_devops logs --tail=80 backend; \\
+                  exit 1; }; } && \\
               docker compose -p ucm_devops ps && \\
               docker image prune -f"
           '''
