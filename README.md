@@ -68,3 +68,7 @@ The app is ready at the `app_url` output about 10 minutes after the apply. Run `
 `Jenkinsfile.infra` is the `ucm-infra` Jenkins job. It runs the same Terraform steps with an `ACTION` parameter (`plan`, `apply`, `destroy`) and asks for approval before `apply` or `destroy`. It reads the secrets from the Jenkins credentials `ucm-mysql-root-password` and `ucm-jwt-secret`.
 
 Never commit `terraform.tfvars`, `.terraform/` or `*.tfstate` files.
+
+## Continuous deployment to Azure
+
+After the smoke test, the `ucm-pipeline` Jenkins job pushes `ucm-database`, `ucm-backend` and `ucm-frontend` to Docker Hub (`dulsaranimhan/*`, tags `latest` and the build number). The `Deploy to Azure` stage then connects to the VM over SSH (Jenkins credential `azure-vm-ssh`), copies `deploy/compose.deploy.yaml` to `~/ucm-deploy/compose.yaml`, writes `.env` from the Jenkins secrets, pulls the images for that build number and restarts the app with `docker compose up -d`. `Verify Azure deployment` checks `http://<vm-ip>:5001/health` and `http://<vm-ip>:3000`.

@@ -9,6 +9,9 @@ pipeline {
     BACKEND_URL  = 'http://localhost:5001/health'
     FRONTEND_URL = 'http://localhost:3000'
     DOCKERHUB_REPO = 'dulsaranimhan'
+    // Azure VM created by the ucm-infra job (terraform output public_ip)
+    AZURE_VM_IP  = '20.214.139.51'
+    DEPLOY_DIR   = 'ucm-deploy'   // folder in the VM user's home
   }
 
   triggers {
@@ -93,6 +96,56 @@ pipeline {
             done
           '''
         }
+      }
+    }
+
+    // Continuous deployment: the VM pulls the images pushed above and restarts the app
+    stage('Deploy to Azure') {
+      steps {
+        withCredentials([sshUserPrivateKey(credentialsId: 'azure-vm-ssh',
+                                           keyFileVariable: 'SSH_KEY',
+                                           usernameVariable: 'SSH_USER')]) {
+          sh '''
+            SSH_OPTS="-i $SSH_KEY -o StrictHostKeyChecking=accept-new -o ConnectTimeout=20"
+            TARGET="$SSH_USER@$AZURE_VM_IP"
+
+            ssh $SSH_OPTS "$TARGET" "mkdir -p $DEPLOY_DIR && docker --version && docker compose version"
+            scp $SSH_OPTS deploy/compose.deploy.yaml "$TARGET:$DEPLOY_DIR/compose.yaml"
+
+            # Secrets are sent over SSH stdin (never on a command line) into a private .env file
+            set +x
+            printf "MYSQL_ROOT_PASSWORD='%s'\\nJWT_SECRET='%s'\\nDOCKERHUB_REPO=%s\\nIMAGE_TAG=%s\\n" \\
+              "$MYSQL_ROOT_PASSWORD" "$JWT_SECRET" "$DOCKERHUB_REPO" "$BUILD_NUMBER" \\
+              | ssh $SSH_OPTS "$TARGET" "umask 077 && cat > $DEPLOY_DIR/.env"
+
+            # Same project name as the first cloud-init start, so the old containers are replaced
+            # and the existing database volume is kept
+            ssh $SSH_OPTS "$TARGET" "cd $DEPLOY_DIR && \\
+              docker compose -p ucm_devops pull && \\
+              docker compose -p ucm_devops up -d --remove-orphans && \\
+              docker compose -p ucm_devops ps && \\
+              docker image prune -f"
+          '''
+        }
+      }
+    }
+
+    stage('Verify Azure deployment') {
+      steps {
+        sh '''
+          echo "Waiting for backend on the Azure VM..."
+          for i in $(seq 1 40); do
+            if curl -fsS "http://$AZURE_VM_IP:5001/health"; then echo; echo "Azure backend OK"; break; fi
+            [ "$i" -eq 40 ] && { echo "Azure backend did not respond"; exit 1; }
+            sleep 5
+          done
+
+          for i in $(seq 1 20); do
+            if curl -fsSI "http://$AZURE_VM_IP:3000" | head -n 1; then echo "Azure frontend OK: http://$AZURE_VM_IP:3000"; break; fi
+            [ "$i" -eq 20 ] && { echo "Azure frontend did not respond"; exit 1; }
+            sleep 5
+          done
+        '''
       }
     }
   }
