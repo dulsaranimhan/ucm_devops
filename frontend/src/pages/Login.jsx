@@ -114,7 +114,7 @@ function Login() {
 
             <div className="welcome-section">
 
-              <h2>{accountType === "club" ? "CLUB SIGN IN" : "WELCOME BACK!"}</h2>
+              <h2>{accountType === "club" ? "CLUB SIGN IN" : "WELCOME TO UCM SITE!"}</h2>
 
               <p>
                 {accountType === "club"
