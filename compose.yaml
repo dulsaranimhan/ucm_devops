@@ -1,6 +1,8 @@
 services:
   database:
-    image: mysql:8.0
+    build:
+      context: ./database
+      dockerfile: Dockerfile
     container_name: ucm-database
     restart: unless-stopped
     environment:

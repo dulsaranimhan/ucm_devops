@@ -80,7 +80,7 @@ pipeline {
             trap 'docker logout' EXIT
 
             # docker compose names the built images <project>-<service>, e.g. ucm-backend
-            for service in backend frontend; do
+            for service in database backend frontend; do
               local_image="${COMPOSE_PROJECT_NAME}-${service}"
               remote_image="${DOCKERHUB_REPO}/${COMPOSE_PROJECT_NAME}-${service}"
 
